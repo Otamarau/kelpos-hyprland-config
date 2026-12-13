@@ -183,7 +183,7 @@ hl.device({
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("greenclip daemon")
-    hl.exec_cmd("python3 ~/.config/waybar/scripts/responsive-waybar.py & hyprpaper")
+    hl.exec_cmd("python3 ~/.config/waybar/scripts/responsive-waybar.py & ~/.local/bin/kelp-wallpaper")
     hl.exec_cmd("wl-paste --watch cliphist store")
     hl.exec_cmd("mako")
     hl.exec_cmd("nm-applet --indicator")

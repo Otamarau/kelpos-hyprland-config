@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Run the kelp video on all displays; use "static" to return to Hyprpaper.
+set -u
+video="$HOME/Videos/Wallpapers/kelp-forest.webm"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/kelp-wallpaper"
+mkdir -p "$state"
+
+stop_video() {
+    local pid executable
+    if [[ -r "$state/player.pid" ]]; then
+        read -r pid < "$state/player.pid"
+        if [[ "$pid" =~ ^[0-9]+$ ]]; then
+            executable=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+            if [[ "${executable##*/}" == mpvpaper ]]; then
+                kill "$pid" 2>/dev/null && return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+case "${1:-auto}" in
+    static)
+        touch "$state/disabled"
+        if stop_video; then
+            exit 0
+        fi
+        if ! pgrep -u "$(id -u)" -x hyprpaper >/dev/null; then
+            nohup hyprpaper >> "$state/hyprpaper.log" 2>&1 &
+        fi
+        exit 0
+        ;;
+    start) rm -f "$state/disabled" ;;
+    auto) ;;
+    *) echo "Usage: $0 [start|static|auto]" >&2; exit 2 ;;
+esac
+
+exec 9> "$state/lock"
+flock -n 9 || exit 0
+if [[ -e "$state/disabled" ]] || [[ ! -s "$video" ]] || ! command -v mpvpaper >/dev/null; then
+    flock -u 9
+    exec 9>&-
+    if ! pgrep -u "$(id -u)" -x hyprpaper >/dev/null; then
+        exec hyprpaper
+    fi
+    exit 0
+fi
+
+restore_static() {
+    rm -f "$state/player.pid"
+    if ! pgrep -u "$(id -u)" -x hyprpaper >/dev/null; then
+        nohup hyprpaper >> "$state/hyprpaper.log" 2>&1 9>&- &
+    fi
+}
+trap restore_static EXIT
+trap 'stop_video; exit 0' TERM INT HUP
+pkill -u "$(id -u)" -x hyprpaper 2>/dev/null || true
+mpvpaper -o "no-config no-audio loop-file=inf hwdec=auto panscan=1" ALL "$video" >> "$state/player.log" 2>&1 9>&- &
+player=$!
+printf '%s\n' "$player" > "$state/player.pid"
+wait "$player"
