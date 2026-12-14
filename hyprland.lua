@@ -61,7 +61,7 @@ hl.config({
         rounding = 10,
         rounding_power = 2,
         active_opacity = 1.0,
-        inactive_opacity = 0.95,
+        inactive_opacity = 0.85,
         fullscreen_opacity = 1.0,
         dim_around = 0.20,
         shadow = {
@@ -165,6 +165,50 @@ hl.window_rule({
     fullscreen_state = "0 0",
     suppress_event = "fullscreen",
 })
+
+-- Keep video clear when focus moves to another window.
+local function clearVideoRule(name, match)
+    hl.window_rule({
+        name = name,
+        match = match,
+        no_blur = true,
+        opacity = "1.0 override 1.0 override",
+    })
+end
+
+clearVideoRule("video-content", { content = "video" })
+clearVideoRule("video-pip", { title = "(?i)^picture[- ]in[- ]picture$" })
+clearVideoRule("video-playback", { tag = "video-playback" })
+
+-- Browsers and some players inhibit display sleep instead of marking video
+-- content. Check only those apps and remove the tag when playback stops.
+local videoApps = {
+    ["google-chrome"] = true, chromium = true, firefox = true, librewolf = true,
+    mpv = true, vlc = true, ["org.videolan.vlc"] = true, ["io.mpv.mpv"] = true,
+}
+local function updateVideoWindows()
+    for _, window in ipairs(hl.get_windows({ mapped = true })) do
+        local tags = window.tags or ""
+        if type(tags) == "table" then tags = table.concat(tags, ",") end
+        local tagged = ("," .. tags .. ","):find(",video-playback,", 1, true) ~= nil
+        local playing = videoApps[window.class:lower()] == true and window.inhibiting_idle == true
+        if playing ~= tagged then
+            hl.dispatch(hl.dsp.window.tag({
+                window = window,
+                tag = playing and "+video-playback" or "-video-playback",
+            }))
+        end
+    end
+end
+
+local videoTimer
+-- Start on the first focus change after startup or a config reload.
+hl.on("window.active", function()
+    if not videoTimer then
+        videoTimer = hl.timer(updateVideoWindows, { timeout = 750, type = "repeat" })
+    end
+    updateVideoWindows()
+end)
 
 hl.gesture({
     fingers = 3,
